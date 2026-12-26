@@ -22,7 +22,7 @@ Specialized derivative repository deterministically exported from upstream **[CU
 ## Key Architecture Highlights
 
 - **Lean Standalone Turing `sm_75` Dense/VLM Engine**: Zero MoE compilation units (~174 files), emitting `txd` alongside the canonical `vx` alias, with strict `<=64 KiB` static SMEM cap.
-- **Native `TuringQ TQ4` (`IMMA.8832`) & `HMMA.1688`**: Bit-sliced `W4A4` reaches `190.3 T` GEMM (`156.5 T` E2E vs `106.5 T` cuBLAS FP16, `cos >= 0.999978`, `0 B` spill); `Gemma-4-12B` hits `218.13 / 358.35 tok/s` lossless `DFlash2` on 1× Quadro RTX 6000 24GB.
+- **Native `TuringQ TQ4` (`IMMA.8832`) & `HMMA.1688`**: Bit-sliced `W4A4` reaches `190.3 T` GEMM (`156.5 T` E2E, `cos >= 0.999978`, `0 B` spill); `Gemma-4-12B` hits `218.13 / 358.35 tok/s` lossless `DFlash2` on 1× Quadro RTX 6000 24GB.
 - **Universal Dense/VLM Serving**: Continuous batching, 4-bit FP4 KV cache, Vision VLM, LoRA hot-load, and OpenAI / Anthropic / Responses / Ollama HTTP serving.
 
 ---
@@ -88,15 +88,15 @@ All figures below are verified verbatim on full-TDP physical **Turing (`sm_75`)*
 | **`Muse-Glimmer-1.5-30B`** | VTQ 3.6 bpw (100% Full-VRAM) | 4K: `799.5` / 16K: `750.7` / 32K: `689.6` | mean `27.44` / max `28.42` (10p) | DFlash2 (Lossless): mean `138.76` / max `238.79`, E[τ] 2.54–15.88 | — | — |
 | **`Gemma-4-31B-IT`** | VTQ (1x 24GB) | 4K: `589.5` / 16K: `460.0` / 32K: `362.9` | mean `23.41` / max `24.36` (10p) | DFlash2 (Lossless): mean `110.40` / max `187.21`, E[τ] 2.49–14.11 | — | — |
 
-### Native `TuringQ TQ4` (`IMMA.8832`) vs NVIDIA cuBLAS FP16 & INT8 (Quadro RTX 6000)
+### Native `TuringQ TQ4` (`IMMA.8832`) Microkernel Benchmarks (Quadro RTX 6000)
 
 Verified parity: `cos >= 0.999978`, `max_spill_bytes = 0`.
 
-| Shape (`M × N × K`) | `TQ4 W4A8` E2E (`T`) | `TQ4 W4A8` GEMM (`T`) | `TQ4 W4A4` E2E (`T`) | `TQ4 W4A4` GEMM (`T`) | `cuBLAS FP16` (`T`) | `cuBLAS INT8` (`T`) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `1024 × 4096 × 14336` | `114.5` | `132.5` | **`156.5`** | **`190.3`** | `106.5` | `121.5` |
-| `1024 × 8192 × 8192` | `124.8` | `135.4` | **`166.0`** | **`183.6`** | `106.6` | `179.3` |
-| `1 × 14336 × 4096` | `2.1` | `2.2` | **`2.1`** | **`2.2`** | `0.6` | `0.9` |
+| Shape (`M × N × K`) | `TQ4 W4A8` E2E (`T`) | `TQ4 W4A8` GEMM (`T`) | `TQ4 W4A4` E2E (`T`) | `TQ4 W4A4` GEMM (`T`) |
+| :--- | ---: | ---: | ---: | ---: |
+| `1024 × 4096 × 14336` | `114.5` | `132.5` | **`156.5`** | **`190.3`** |
+| `1024 × 8192 × 8192` | `124.8` | `135.4` | **`166.0`** | **`183.6`** |
+| `1 × 14336 × 4096` | `2.1` | `2.2` | **`2.1`** | **`2.2`** |
 
 ---
 
