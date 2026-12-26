@@ -1,0 +1,117 @@
+# TuringXceed-Dense
+
+<p align="center">
+  <strong>English</strong> &nbsp;|&nbsp; <a href="README.ko.md">한국어</a> &nbsp;|&nbsp; <a href="README.zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README.ja.md">日本語</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Version-v1.0.0-10B981.svg" alt="Version: v1.0.0" />
+  <img src="https://img.shields.io/badge/Arch-Turing%20(sm_75)-76B900.svg" alt="Turing sm_75" />
+  <img src="https://img.shields.io/badge/Scope-Lean%20Dense%2FVLM-0D9488.svg" alt="Scope" />
+  <img src="https://img.shields.io/badge/Upstream-CUDAXceed%20v1.0.0-2563EB.svg" alt="Upstream CUDAXceed v1.0.0" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B.svg" alt="License: MIT" /></a>
+</p>
+
+Specialized derivative repository deterministically exported from upstream **[CUDAXceed v1.0.0](https://github.com/wjsghk7664/CUDAXceed)** (`CX_ARCH_PACKS=turing;portable`, `CX_MODEL_SCOPE=dense`).
+
+> [!NOTE]
+> **Upcoming `v1.1` Quantization Roadmap**: Dedicated **`FITQ 2.0`** quantization format support is scheduled for the upcoming **`v1.1`** patch/minor release across `CUDAXceed` and all 10 architecture forks. `v1.0.0` ships with verified TuringQ `TQ4` (`IMMA.8832` bit-sliced `W4A8`/`W4A4`), VTQ 1.0, FITQ 1.0 / FITQ-128, 30+ GGUF.
+
+---
+
+## Key Architecture Highlights
+
+- **Lean Standalone Turing `sm_75` Dense/VLM Engine**: Zero MoE compilation units (~174 files), emitting `txd` alongside the canonical `vx` alias, with strict `<=64 KiB` static SMEM cap.
+- **Native `TuringQ TQ4` (`IMMA.8832`) & `HMMA.1688`**: Bit-sliced `W4A4` reaches `190.3 T` GEMM (`156.5 T` E2E vs `106.5 T` cuBLAS FP16, `cos >= 0.999978`, `0 B` spill); `Gemma-4-12B` hits `218.13 / 358.35 tok/s` lossless `DFlash2` on 1× Quadro RTX 6000 24GB.
+- **Universal Dense/VLM Serving**: Continuous batching, 4-bit FP4 KV cache, Vision VLM, LoRA hot-load, and OpenAI / Anthropic / Responses / Ollama HTTP serving.
+
+---
+
+## Repository Profile
+
+| Property | Value |
+| :--- | :--- |
+| **Release Version** | **`v1.0.0`** (synced from `CUDAXceed v1.0.0` SSOT) |
+| **Target Architecture** | **Turing (`sm_75`)** — Quadro RTX 6000/8000 (24GB/48GB), RTX 2080 Ti / 2080 / 2060, Tesla T4 |
+| **Model Scope** | **Lean Standalone Universal Dense/VLM Only** (zero MoE compilation units; `Muse-Glimmer`, `Gemma 2/3/4`, `Llama 3/3.3`, `Qwen 2.5/3`, `Phi-3/4`, `EXAONE`, Vision VLM) |
+| **CMake Axes** | `CX_ARCH_PACKS=turing;portable` · `CX_MODEL_SCOPE=dense` |
+| **Emitted Binaries** | `txd` + `vx` alias |
+| **CUDA Toolkit** | CUDA 12.8 / 12.9 / 13.x |
+| **Companion Sibling Fork** | **TuringXceed** |
+| **Quantization Codecs (`v1.0.0`)** | TuringQ `TQ4` (`IMMA.8832` bit-sliced `W4A8`/`W4A4`), VTQ 1.0, FITQ 1.0 / FITQ-128, 30+ GGUF *(`FITQ 2.0` scheduled for `v1.1`)* |
+
+---
+
+## Quick Start
+
+### 1. Build & Test
+
+```bash
+# CUDA build (sm_75, -Werror)
+cmake -S . -B build-cuda -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DTXD_CUDA=ON -DTXD_CUDA_ARCH="75-real" -DTXD_WERROR=ON
+cmake --build build-cuda -j
+
+# Host-only unit tests (no GPU required)
+cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DTXD_CUDA=OFF -DTXD_WERROR=ON
+cmake --build build-host -j && ctest --test-dir build-host --output-on-failure
+```
+
+### 2. Run & Serve
+
+```bash
+# Synthetic GPU kernel self-check (0 failures expected)
+./build-cuda/txd kcheck
+
+# OpenAI / Anthropic / Responses / Ollama HTTP server (lossless DFlash-2 + Vision + FP4 KV)
+./build-cuda/txd serve \
+  --model ./models/model.fitq \
+  --drafter ./models/drafter_dflash2.gguf \
+  --max-slots 16 --paged-kv-tokens 16384 --kv-mode fp4 --no-relax \
+  --host 127.0.0.1 --port 8080
+
+# Canonical vx alias is also installed alongside txd:
+./build-cuda/vx serve ./models/model.fitq --drafter ./models/drafter_dflash2.gguf --port 8080
+```
+
+---
+
+## Verified Physical Benchmarks (`v1.0.0`)
+
+All figures below are verified verbatim on full-TDP physical **Turing (`sm_75`)** hardware from the frozen `CUDAXceed v1.0.0` campaign using TensorFold `sparkDash` (EN) + `sparkDash-KO` (KO), TTFT-separated `vx-prefill`, Best-of-3 excluding warmup (`--reps 4`), and strict lossless verification (`--no-relax`).
+
+### Turing (`sm_75`) — 1x Quadro RTX 6000 24GB (260W, 549 GB/s GDDR6)
+
+| Model | Quantization & Placement | Pure Prefill (`tok/s`) | Lossless RAW Decode (`T=0.0`, `tok/s`) | Lossless Spec Decode (`T=0.0`, `tok/s` & `E[τ]`) | Multi-User Serve (`tok/s`) | C1 → Final / Convergence |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`Gemma-4-12B-IT`** | VTQ (100% Full-VRAM) | 4K: `1,623.4` / 16K: `1,250.7` / 32K: `940.6` | mean `56.64` / max `57.77` (10p) | DFlash2 (Lossless): mean `218.13` / max `358.35`, E[τ] 2.27–11.55 | — | — |
+| **`Muse-Glimmer-1.5-30B`** | VTQ 3.6 bpw (100% Full-VRAM) | 4K: `799.5` / 16K: `750.7` / 32K: `689.6` | mean `27.44` / max `28.42` (10p) | DFlash2 (Lossless): mean `138.76` / max `238.79`, E[τ] 2.54–15.88 | — | — |
+| **`Gemma-4-31B-IT`** | VTQ (1x 24GB) | 4K: `589.5` / 16K: `460.0` / 32K: `362.9` | mean `23.41` / max `24.36` (10p) | DFlash2 (Lossless): mean `110.40` / max `187.21`, E[τ] 2.49–14.11 | — | — |
+
+### Native `TuringQ TQ4` (`IMMA.8832`) vs NVIDIA cuBLAS FP16 & INT8 (Quadro RTX 6000)
+
+Verified parity: `cos >= 0.999978`, `max_spill_bytes = 0`.
+
+| Shape (`M × N × K`) | `TQ4 W4A8` E2E (`T`) | `TQ4 W4A8` GEMM (`T`) | `TQ4 W4A4` E2E (`T`) | `TQ4 W4A4` GEMM (`T`) | `cuBLAS FP16` (`T`) | `cuBLAS INT8` (`T`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1024 × 4096 × 14336` | `114.5` | `132.5` | **`156.5`** | **`190.3`** | `106.5` | `121.5` |
+| `1024 × 8192 × 8192` | `124.8` | `135.4` | **`166.0`** | **`183.6`** | `106.6` | `179.3` |
+| `1 × 14336 × 4096` | `2.1` | `2.2` | **`2.1`** | **`2.2`** | `0.6` | `0.9` |
+
+---
+
+## Verification & Release Gate Summary
+
+| Verification Gate | Verified Result |
+| :--- | :--- |
+| **Upstream 6-Arch Linux CUDA 12.9 (`-DVX_WERROR=ON`)** | **247/247 targets**, 0 errors, 0 warnings, **30/30 CTest**, `119,938` kernels (`0` >64 KiB static SMEM) |
+| **Windows MSVC 19.44 `/W4 /WX` + CUDA 12.9** | **236/236 targets**, 0 errors, 0 warnings, **30/30 CTest** |
+| **3-Lane Real-World E2E QA (`0 failed`)** | **178/178 passed**: Lane A Mock (`39/39`), Lane B Live V100 (`48/48` + `44/44`), Lane C Live Win11 RTX 3060 WDDM (`47/47`) |
+| **Codex PR Review Gate v2.1 (`gpt-6.3-astra`)** | 3 bounded rounds + final 5 P1 closures & Self-Audit → **`P0=0 / P1=0`** |
+| **License & Attribution** | **MIT License** ([LICENSE](LICENSE)) + [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) + banned-license scan **0 hits** |
+
+---
+
+## License
+
+**MIT License** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
