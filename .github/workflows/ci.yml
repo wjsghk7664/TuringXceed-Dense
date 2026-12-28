@@ -1,4 +1,4 @@
-name: CI (TuringXceed-Dense v1.0.1)
+name: CI (TuringXceed-Dense v1.1.0)
 
 on:
   pull_request:
